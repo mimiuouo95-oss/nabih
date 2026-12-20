@@ -1,1 +1,261 @@
-const url = `https://googleapis.com{encodeURIComponent(key)}`;
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>نَبه — Nabih</title>
+  <style>
+    :root {
+      --bg: #0c1220;
+      --card: #131c31;
+      --accent: #38bdf8;
+      --border: rgba(255, 255, 255, 0.12);
+      --overlay-alpha: 0.85;
+      --overlay-text: #ffffff;
+      --font-size: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    h3 { margin: 0 0 10px; font-size: 15px; color: var(--accent); }
+    label { display: block; font-size: 13px; margin: 10px 0 6px; color: #cbd5e1; }
+    input[type="range"], input[type="password"], input[type="file"] { width: 100%; }
+    input[type="password"] {
+      padding: 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: #fff;
+    }
+    .row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1;
+      padding: 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #1d2a47;
+      color: #f1f5f9;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.active { background: var(--accent); color: #06131f; border-color: transparent; }
+    .toggle {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    #overlay {
+      display: flex;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, var(--overlay-alpha));
+      color: var(--overlay-text);
+      font-size: var(--font-size);
+      min-height: 150px;
+    }
+    #overlay.text-only {
+      background: transparent;
+      border-style: dashed;
+    }
+    #rail {
+      width: 46px;
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 0;
+    }
+    #rail.hidden { display: none; }
+    #rail button {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    #rail button.run { background: var(--accent); color: #06131f; font-weight: 700; }
+    #content { flex: 1; padding: 12px; white-space: pre-wrap; line-height: 1.55; }
+    .meta { font-size: 11px; opacity: 0.7; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h3>نَبه (Nabih) — إعدادات المساحة</h3>
+    <input id="apiKey" type="password" placeholder="مفتاح Gemini API (اختياري للتجربة)" />
+
+    <label>شفافية الخلفية: <span id="opacityVal">85%</span></label>
+    <input id="opacity" type="range" min="15" max="100" value="85" />
+
+    <label>حجم الخط</label>
+    <div class="row" id="scaleRow">
+      <button class="btn" data-size="12px">Small</button>
+      <button class="btn active" data-size="14px">Med</button>
+      <button class="btn" data-size="17px">Large</button>
+    </div>
+
+    <label>لون النص</label>
+    <div class="row" id="colorRow">
+      <button class="btn active" data-color="#ffffff">White</button>
+      <button class="btn" data-color="#111827">Black</button>
+    </div>
+
+    <div class="toggle"><span>وضع النص فقط (Text-Only Mode)</span><input id="textOnly" type="checkbox" /></div>
+    <div class="toggle"><span>إظهار الشريط الجانبي</span><input id="showRail" type="checkbox" checked /></div>
+    <div class="toggle"><span>إجابة مختصرة فقط (Short Answers)</span><input id="shortOnly" type="checkbox" /></div>
+
+    <button id="reset" class="btn" style="width:100%; margin-top:12px;">إعادة الإعدادات الافتراضية</button>
+  </div>
+
+  <div class="card">
+    <h3>إضافة صور السؤال (حتى 5 صور)</h3>
+    <input id="picker" type="file" accept="image/*" multiple />
+  </div>
+
+  <div id="overlay">
+    <div id="rail">
+      <button id="solve" class="run" title="حل">⚡</button>
+      <button id="saveHtml" title="حفظ HTML للمراجعة">💾</button>
+      <button id="clear" title="مسح">🗑</button>
+    </div>
+    <div id="content">
+      <div class="meta" id="status">الصور المضافة: 0 / 5</div>
+      <div id="output">اختر صورة سؤال من الأعلى ثم اضغط ⚡ للحل.</div>
+    </div>
+  </div>
+
+  <script>
+    const MAX_IMAGES = 5;
+    let images = [];
+    let lastData = {
+      short_answer: "A",
+      steps: "مشتقة 3x^4 هي 12x^3، ومشتقة -5x^2 هي -10x، ومشتقة 2x هي 2، ومشتقة الثابت 0."
+    };
+
+    const root = document.documentElement;
+    const overlay = document.getElementById("overlay");
+    const rail = document.getElementById("rail");
+    const statusEl = document.getElementById("status");
+    const outputEl = document.getElementById("output");
+    const shortOnlyEl = document.getElementById("shortOnly");
+    const apiKeyEl = document.getElementById("apiKey");
+
+    apiKeyEl.value = localStorage.getItem("nabih_api_key") || "";
+    apiKeyEl.addEventListener("input", () => localStorage.setItem("nabih_api_key", apiKeyEl.value.trim()));
+
+    function renderAnswer() {
+      outputEl.textContent = shortOnlyEl.checked
+        ? lastData.short_answer
+        : `${lastData.short_answer}\n\n${lastData.steps}`;
+    }
+
+    document.getElementById("opacity").addEventListener("input", (e) => {
+      document.getElementById("opacityVal").textContent = `${e.target.value}%`;
+      root.style.setProperty("--overlay-alpha", e.target.value / 100);
+    });
+
+    document.querySelectorAll("#scaleRow .btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#scaleRow .btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        root.style.setProperty("--font-size", btn.dataset.size);
+      });
+    });
+
+    document.querySelectorAll("#colorRow .btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#colorRow .btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        root.style.setProperty("--overlay-text", btn.dataset.color);
+      });
+    });
+
+    document.getElementById("textOnly").addEventListener("change", (e) => {
+      overlay.classList.toggle("text-only", e.target.checked);
+    });
+    document.getElementById("showRail").addEventListener("change", (e) => {
+      rail.classList.toggle("hidden", !e.target.checked);
+    });
+    shortOnlyEl.addEventListener("change", renderAnswer);
+
+    document.getElementById("picker").addEventListener("change", async (e) => {
+      const files = [...e.target.files].slice(0, MAX_IMAGES - images.length);
+      for (const f of files) {
+        const dataUrl = await new Promise((r) => {
+          const fr = new FileReader();
+          fr.onload = () => r(fr.result);
+          fr.readAsDataURL(f);
+        });
+        images.push(dataUrl);
+      }
+      statusEl.textContent = `الصور المضافة: ${images.length} / ${MAX_IMAGES}`;
+    });
+
+    document.getElementById("solve").addEventListener("click", async () => {
+      const key = apiKeyEl.value.trim();
+      if (!images.length || !key) {
+        renderAnswer();
+        return;
+      }
+      outputEl.textContent = "جارٍ التحليل...";
+      const parts = [
+        { text: 'حل السؤال وأرجع JSON فقط: {"short_answer":"...","steps":"..."}' },
+        ...images.map((u) => {
+          const [meta, data] = u.split(",");
+          const mime = (meta.match(/data:(.*?);/) || [])[1] || "image/png";
+          return { inline_data: { mime_type: mime, data } };
+        })
+      ];
+      const host = "https://googleapis.com";
+      const url = `https://${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      const data = await res.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (raw) lastData = JSON.parse(raw);
+      renderAnswer();
+    });
+
+    document.getElementById("saveHtml").addEventListener("click", () => {
+      const imgsHtml = images.map((u) => `<img src="${u}" style="max-width:100%;border-radius:8px;margin:8px 0" />`).join("");
+      const html = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="font-family:sans-serif;max-width:720px;margin:24px auto;padding:12px"><h2>مراجعة نَبه</h2>${imgsHtml}<h3>الإجابة المختصرة</h3><p>${lastData.short_answer}</p><h3>الشرح</h3><pre style="white-space:pre-wrap">${lastData.steps}</pre></body></html>`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = `nabih-review-${Date.now()}.html`;
+      a.click();
+    });
+
+    document.getElementById("clear").addEventListener("click", () => {
+      images = [];
+      statusEl.textContent = `الصور المضافة: 0 / ${MAX_IMAGES}`;
+      outputEl.textContent = "تم المسح. أضف صورة جديدة.";
+    });
+
+    document.getElementById("reset").addEventListener("click", () => location.reload());
+  </script>
+</body>
+</html>
